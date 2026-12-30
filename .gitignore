@@ -1,0 +1,46 @@
+# ============================================
+#  SOAN 3D Dashboard — .gitignore
+# ============================================
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.so
+.Python
+venv/
+env/
+.venv/
+
+# --- Base de datos SQLite (nunca subir a Git) ---
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# --- Imágenes de producto subidas (persisten solo en el servidor) ---
+static/img/productos/*
+!static/img/productos/.gitkeep
+
+# --- Entorno / secretos ---
+.env
+.env.local
+.env.*.local
+
+# --- IDEs y SO ---
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# --- Logs ---
+*.log
+
+# --- Archivos temporales / pruebas ---
+nimbus.jpeg
+pepe.jpeg
+verificacion.txt
+migracion.txt

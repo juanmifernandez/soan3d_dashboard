@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ producto.nombre if producto else 'Nuevo producto' }} · SOAN 3D{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title">
+    <h1>{{ 'Editar producto' if producto else 'Nuevo producto' }}</h1>
+    <p>Los cálculos de coste y margen se actualizan automáticamente</p>
+  </div>
+  <a href="{{ url_for('catalogo') }}" class="btn btn--ghost">← Volver al catálogo</a>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="grid grid--2" id="formProducto">
+  <div class="card">
+    <div class="card__title">Datos del producto</div>
+    <div class="form-group" style="margin-bottom:16px;">
+      <label for="nombre">Nombre *</label>
+      <input type="text" id="nombre" name="nombre" required
+             value="{{ producto.nombre if producto else '' }}" placeholder="Ej. Flexi Dragon Articulado">
+    </div>
+    <div class="form-group" style="margin-bottom:16px;">
+      <label for="link">Link / modelo</label>
+      <input type="text" id="link" name="link" value="{{ producto.link or '' }}"
+             placeholder="https://makerworld.com/…">
+    </div>
+
+    <div class="form-group" style="margin-bottom:16px;">
+      <label>Imagen del producto</label>
+      {% if producto and producto.imagen %}
+      <div class="img-preview">
+        <img src="{{ producto.imagen }}" alt="{{ producto.nombre }}" onerror="this.style.display='none'">
+      </div>
+      <label class="check-label">
+        <input type="checkbox" name="quitar_imagen" value="1"> Quitar la imagen actual
+      </label>
+      {% endif %}
+      <input type="file" id="imagen" name="imagen" accept="image/*">
+      <span class="hint">Sube un archivo (PNG, JPG, WEBP…) desde tu equipo.</span>
+    </div>
+    <div class="form-group" style="margin-bottom:16px;">
+      <label for="imagen_url">… o pega la URL directa de una imagen</label>
+      <input type="text" id="imagen_url" name="imagen_url" value=""
+             placeholder="https://…/foto.jpg">
+      <span class="hint">Copiar dirección de la imagen en MakerWorld (clic derecho → “Copiar dirección de imagen”).</span>
+    </div>
+
+    <div class="form-group" style="margin-bottom:16px;">
+      <label for="filamento_id">Tipo de filamento</label>
+      <select id="filamento_id" name="filamento_id">
+        <option value="">— Sin filamento —</option>
+        {% for f in filamentos %}
+        <option value="{{ f.id }}" data-coste="{{ f.coste_por_gramo or 0 }}"
+          {% if producto and producto.filamento_id == f.id %}selected{% endif %}>
+          {{ f.nombre }} ({{ (f.coste_por_gramo or 0) | nf(4) }} €/g)
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="peso_gramos">Peso + purga (g)</label>
+        <input type="number" id="peso_gramos" name="peso_gramos" step="0.01" min="0"
+               value="{{ producto.peso_gramos if producto else '' }}">
+      </div>
+      <div class="form-group">
+        <label for="tiempo_minutos">Tiempo impresión (hh:mm)</label>
+        <input type="text" id="tiempo_minutos" name="tiempo_minutos"
+               placeholder="2:30"
+               value="{{ (producto.tiempo_minutos | hhmm) if producto else '' }}">
+        <span class="hint">Formato hh:mm o minutos</span>
+      </div>
+      <div class="form-group">
+        <label for="herrajes_extras">Herrajes / extras (€)</label>
+        <input type="number" id="herrajes_extras" name="herrajes_extras" step="0.01" min="0"
+               value="{{ producto.herrajes_extras if producto else '' }}">
+      </div>
+      <div class="form-group">
+        <label for="cantidad_lote">Piezas por lote</label>
+        <input type="number" id="cantidad_lote" name="cantidad_lote" min="1" step="1"
+               value="{{ producto.cantidad_lote if producto else 1 }}">
+        <span class="hint">Peso y tiempo se aplican al lote completo</span>
+      </div>
+      <div class="form-group">
+        <label for="pvp_manual">PVP manual por pieza (€)</label>
+        <input type="number" id="pvp_manual" name="pvp_manual" step="0.01" min="0"
+               value="{{ producto.pvp_manual if producto and producto.pvp_manual != None else '' }}"
+               placeholder="Vacío = sugerido">
+        <span class="hint">Se vende por unidad. Vacío = sugerido</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="preview">
+    <div class="preview__head">
+      <div class="preview__title">◈ Vista previa del cálculo</div>
+      <button type="button" class="btn btn--ghost btn--sm" id="btnRecalcular" title="Forzar recálculo">⟳ Recalcular</button>
+    </div>
+    <div class="preview__grid" id="preview">
+      <div class="preview__row total"><span>Coste total / pieza</span><span class="preview__value" id="pv_total">0,00 €</span></div>
+      <div class="preview__row total"><span>PVP / pieza</span><span class="preview__value" id="pv_pvp">0,00 €</span></div>
+      <div class="preview__row total"><span>Beneficio / pieza</span><span class="preview__value" id="pv_beneficio">0,00 €</span></div>
+      <div class="preview__row"><span>Precio sugerido / pieza</span><span class="preview__value" id="pv_sugerido">0,00 €</span></div>
+      <div class="preview__row"><span>Margen</span><span class="preview__value" id="pv_margen">0 %</span></div>
+      <div class="preview__row"><span>Beneficio / hora</span><span class="preview__value" id="pv_bhora">0,00 €/h</span></div>
+      <div class="preview__row"><span>Coste material</span><span class="preview__value" id="pv_material">0,00 €</span></div>
+      <div class="preview__row"><span>Coste electricidad</span><span class="preview__value" id="pv_elec">0,00 €</span></div>
+      <div class="preview__row"><span>Fallos / merma</span><span class="preview__value" id="pv_fallos">0,00 €</span></div>
+      <div class="preview__row"><span>Desgaste máquina</span><span class="preview__value" id="pv_desgaste">0,00 €</span></div>
+      <div class="preview__row"><span>Herrajes / extras</span><span class="preview__value" id="pv_herrajes">0,00 €</span></div>
+      <div class="preview__row" id="fila_lote"><span>Coste del lote completo</span><span class="preview__value" id="pv_lote">—</span></div>
+    </div>
+  </div>
+
+  <div class="form-actions" style="grid-column: 1 / -1;">
+    <button type="submit" class="btn btn--primary">💾 Guardar producto</button>
+    <a href="{{ url_for('catalogo') }}" class="btn btn--ghost">Cancelar</a>
+  </div>
+</form>
+<script>
+  const fmt = n => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function leerTiempo() {
+    const t = document.getElementById('tiempo_minutos').value.trim();
+    if (!t) return 0;
+    if (t.includes(':')) {
+      const [h, m] = t.split(':').map(x => parseFloat(x) || 0);
+      return h * 60 + m;
+    }
+    return parseFloat(t) || 0;
+  }
+
+  function costePorGramo() {
+    const sel = document.getElementById('filamento_id');
+    const opt = sel.options[sel.selectedIndex];
+    return opt && opt.dataset.coste ? parseFloat(opt.dataset.coste) : 0;
+  }
+
+  function cantidadLote() {
+    return Math.max(1, parseInt(document.getElementById('cantidad_lote').value) || 1);
+  }
+
+  async function recalcular() {
+    const peso = parseFloat(document.getElementById('peso_gramos').value) || 0;
+    const tiempo = leerTiempo();
+    const herrajes = parseFloat(document.getElementById('herrajes_extras').value) || 0;
+    const pvp = document.getElementById('pvp_manual').value.trim() || '';
+    const cg = costePorGramo();
+    const n = cantidadLote();
+
+    const url = `/api/calcular?peso=${peso}&tiempo=${tiempo}&herrajes=${herrajes}&pvp=${encodeURIComponent(pvp)}&coste_g=${cg}&cantidad=${n}`;
+    try {
+      const r = await fetch(url);
+      const d = await r.json();
+      document.getElementById('pv_material').textContent = fmt(d.coste_material) + ' €';
+      document.getElementById('pv_elec').textContent = fmt(d.coste_electricidad) + ' €';
+      document.getElementById('pv_fallos').textContent = fmt(d.coste_fallos) + ' €';
+      document.getElementById('pv_desgaste').textContent = fmt(d.coste_desgaste) + ' €';
+      document.getElementById('pv_herrajes').textContent = fmt(herrajes / n) + ' €';
+      document.getElementById('pv_total').textContent = fmt(d.coste_total) + ' €';
+      document.getElementById('pv_sugerido').textContent = fmt(d.precio_sugerido) + ' €';
+      document.getElementById('pv_pvp').textContent = fmt(d.pvp_final) + ' €';
+      document.getElementById('pv_beneficio').textContent = fmt(d.beneficio) + ' €';
+      document.getElementById('pv_margen').textContent = (d.margen * 100).toFixed(1) + ' %';
+      document.getElementById('pv_bhora').textContent = fmt(d.beneficio_hora) + ' €/h';
+      const filaLote = document.getElementById('fila_lote');
+      if (n > 1) {
+        filaLote.style.display = '';
+        document.getElementById('pv_lote').textContent = fmt(d.coste_total_lote) + ' € (×' + n + ')';
+      } else {
+        filaLote.style.display = 'none';
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  // Recalcular al modificar cualquier valor o al pulsar el botón
+  ['peso_gramos', 'tiempo_minutos', 'herrajes_extras', 'pvp_manual', 'cantidad_lote']
+    .forEach(id => document.getElementById(id).addEventListener('input', recalcular));
+  document.getElementById('filamento_id').addEventListener('change', recalcular);
+  document.getElementById('btnRecalcular').addEventListener('click', recalcular);
+  recalcular();
+</script>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Catálogo · SOAN 3D{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title">
+    <h1>Catálogo de productos</h1>
+    <p>{{ productos | selectattr('activo', 'equalto', 1) | list | length }} activos ·
+       {{ productos | rejectattr('activo', 'equalto', 1) | list | length }} desactivados</p>
+  </div>
+  <div class="actions">
+    <a href="{{ url_for('catalogo_export') }}" class="btn btn--ghost">⬇ CSV</a>
+    <a href="{{ url_for('producto_nuevo') }}" class="btn btn--primary">+ Nuevo producto</a>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="form-grid">
+    <div class="form-group">
+      <label for="buscar">Buscar producto</label>
+      <input type="text" id="buscar" placeholder="Escribe para filtrar…">
+    </div>
+    <div class="form-group">
+      <label for="filtroFilamento">Filamento</label>
+      <select id="filtroFilamento">
+        <option value="">Todos</option>
+        {% for f in filamentos %}
+        <option value="{{ f.nombre }}">{{ f.nombre }}</option>
+        {% endfor %}
+        <option value="__sin__">Sin filamento</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table id="tablaCatalogo">
+    <thead>
+      <tr>
+        <th>Producto</th>
+        <th class="text-right">PVP</th>
+        <th class="text-right">Peso (lote)</th>
+        <th class="text-right">Tiempo</th>
+        <th class="text-right">Margen</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in productos %}
+      <tr class="fila-producto {% if not p.activo %}inactivo{% endif %}"
+          data-nombre="{{ p.nombre | lower }}" data-filamento="{{ p.filamento_nombre or '__sin__' }}">
+        <td class="prod-name">
+          {% if p.imagen %}
+          <a href="{{ url_for('producto_ficha', pid=p.id) }}" class="thumb">
+            <img src="{{ p.imagen }}" alt="" onerror="this.style.display='none'">
+          </a>
+          {% endif %}
+          <a href="{{ url_for('producto_ficha', pid=p.id) }}" class="prod-link">{{ p.nombre }}</a>
+          {% if not p.activo %}<span class="tag tag--gris">inactivo</span>{% endif %}
+        </td>
+        <td class="num"><span class="pvp-badge">{{ p.pvp_final | eur }}</span></td>
+        <td class="num">{{ p.peso_gramos | nf(1) }} g</td>
+        <td class="num">{{ p.tiempo_minutos | hhmm }}</td>
+        <td class="num">
+          {% if p.margen and p.margen >= 0.6 %}
+          <span class="margen-ok">{{ p.margen | pct }}</span>
+          {% elif p.margen != None and p.margen > 0 %}
+          <span class="margen-bajo">{{ p.margen | pct }}</span>
+          {% else %}<span class="margen-null">—</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5"><div class="empty"><span class="empty__icon">📦</span>No hay productos todavía</div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+  const buscar = document.getElementById('buscar');
+  const filamento = document.getElementById('filtroFilamento');
+  const filas = document.querySelectorAll('.fila-producto');
+
+  function aplicarFiltros() {
+    const q = buscar.value.toLowerCase().trim();
+    const f = filamento.value;
+    filas.forEach(row => {
+      const okQ = !q || row.dataset.nombre.includes(q);
+      const okF = !f || row.dataset.filamento === f;
+      row.style.display = (okQ && okF) ? '' : 'none';
+    });
+  }
+  buscar.addEventListener('input', aplicarFiltros);
+  filamento.addEventListener('change', aplicarFiltros);
+</script>
+
+<style>
+  .fila-producto.inactivo { opacity: 0.5; }
+  .prod-link { color: var(--dark); font-weight: 600; }
+  .prod-link:hover { color: var(--primary); text-decoration: underline; }
+  .pvp-badge {
+    display: inline-block;
+    background: var(--primary);
+    color: var(--dark);
+    font-weight: 700;
+    font-size: 13.5px;
+    line-height: 1;
+    padding: 5px 10px;
+    border-radius: 999px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+</style>
+{% endblock %}

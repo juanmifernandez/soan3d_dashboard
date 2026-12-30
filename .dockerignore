@@ -1,0 +1,37 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.so
+.Python
+*.egg-info/
+
+# --- Datos locales (se montan como volúmenes, no en la imagen) ---
+data/
+static/img/productos/
+!static/img/productos/.gitkeep
+
+# --- Git ---
+.git/
+.gitignore
+.gitattributes
+
+# --- IDEs y SO ---
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# --- Documentación y despliegue ---
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore
+deploy.sh
+.env
+.env.*
+*.service
+
+# --- Logs ---
+*.log

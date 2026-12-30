@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Informe de ventas · SOAN 3D{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title">
+    <h1>📊 Informe de ventas</h1>
+    <p>Del {{ desde }} al {{ hasta }} · {{ resumen.unidades }} unidades · {% if resumen.ingresos > 0 %}margen real {{ resumen.margen | pct }}{% else %}sin ventas en el periodo{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a href="{{ url_for('ventas_registrar') }}" class="btn btn--primary">🛒 TPV</a>
+    <a href="{{ url_for('ventas_historial') }}" class="btn btn--ghost">📋 Historial</a>
+    <a href="{{ url_for('ventas_export_informe_csv', desde=desde, hasta=hasta) }}" class="btn btn--ghost">⬇ CSV</a>
+  </div>
+</div>
+
+<form method="get" class="card" style="margin-bottom:20px;">
+  <div class="form-grid">
+    <div class="form-group">
+      <label>Desde</label>
+      <input type="date" name="desde" value="{{ desde }}">
+    </div>
+    <div class="form-group">
+      <label>Hasta</label>
+      <input type="date" name="hasta" value="{{ hasta }}">
+    </div>
+    <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+      <button type="submit" class="btn btn--primary">Aplicar</button>
+      <a href="{{ url_for('ventas_informe') }}" class="btn btn--ghost">Este mes</a>
+    </div>
+  </div>
+  <div class="presets" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+    {% for p in presets %}
+    <a href="{{ url_for('ventas_informe', desde=p.desde, hasta=p.hasta) }}"
+       class="btn btn--ghost btn--sm {% if p.activo %}btn--preset-on{% endif %}">{{ p.label }}</a>
+    {% endfor %}
+  </div>
+</form>
+
+<div class="kpis-grid">
+  <div class="kpi-card">
+    <div class="kpi__label">Ingresos</div>
+    <div class="kpi__value">{{ resumen.ingresos | eur }}</div>
+    {% if prev.pct_ingresos is not none %}
+    <div class="kpi__sub vs-prev {% if prev.pct_ingresos >= 0 %}vs-pos{% else %}vs-neg{% endif %}">
+      {{ prev.pct_ingresos | nf(1) }} % vs periodo anterior
+    </div>
+    {% endif %}
+  </div>
+  <div class="kpi-card">
+    <div class="kpi__label">Costes</div>
+    <div class="kpi__value">{{ resumen.costes | eur }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi__label">Beneficio</div>
+    <div class="kpi__value kpi--green">{{ resumen.beneficio | eur }}</div>
+    {% if prev.pct_beneficio is not none %}
+    <div class="kpi__sub vs-prev {% if prev.pct_beneficio >= 0 %}vs-pos{% else %}vs-neg{% endif %}">
+      {{ prev.pct_beneficio | nf(1) }} % vs periodo anterior
+    </div>
+    {% endif %}
+  </div>
+  <div class="kpi-card">
+    <div class="kpi__label">Margen</div>
+    <div class="kpi__value">{{ resumen.margen | pct }}</div>
+    <div class="kpi__sub">real vs teórico
+      {% if teo_margen and resumen.ingresos > 0 %}
+      <span class="{% if resumen.margen >= teo_margen - 0.001 %}vs-pos{% else %}vs-neg{% endif %}">
+        (teórico {{ teo_margen | pct }})
+      </span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="informe-grid">
+  <div class="card">
+    <div class="card__title">Ingresos y beneficio por día</div>
+    <div class="chart-box chart-box--md"><canvas id="chartDias"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Top productos (ingresos)</div>
+    <div class="chart-box chart-box--md"><canvas id="chartTop"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Distribución de ingresos por producto</div>
+    <div class="chart-box chart-box--md"><canvas id="chartDonut"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Margen real vs teórico</div>
+    <p class="text-muted" style="margin-bottom:8px;">Impacto de los descuentos aplicados en mercadillo respecto al PVP del catálogo.</p>
+    <div class="margen-compare">
+      <div class="margen-barra {% if resumen.margen >= teo_margen - 0.001 %}barra-ok{% else %}barra-baja{% endif %}">
+        Real · {{ resumen.margen | pct }}
+      </div>
+      <div class="margen-barra barra-teo">Teórico · {{ teo_margen | pct }}</div>
+    </div>
+    {% if resumen.ingresos > 0 and teo_margen > resumen.margen + 0.001 %}
+    <p class="text-muted" style="margin-top:10px;">
+      💡 Si hubieras vendido al PVP, el beneficio habría sido de <strong>{{ teo_beneficio | eur }}</strong>
+      (vs <strong>{{ resumen.beneficio | eur }}</strong> real). Revisa los descuentos.
+    </p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:22px;">
+  <div class="card__title">Desglose por producto</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="text-right">Unidades</th>
+          <th class="text-right">Ingresos</th>
+          <th class="text-right">Costes</th>
+          <th class="text-right">Beneficio</th>
+          <th class="text-right">Margen</th>
+          <th class="text-right">% ventas</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in por_producto %}
+        <tr>
+          <td class="prod-name">{{ r.nombre }}</td>
+          <td class="num">{{ r.unidades }}</td>
+          <td class="num">{{ r.ingresos | nf(2) }} €</td>
+          <td class="num">{{ r.costes | nf(2) }} €</td>
+          <td class="num">{{ r.beneficio | nf(2) }} €</td>
+          <td class="num {% if r.ingresos and r.beneficio / r.ingresos >= 0.5 %}margen-ok{% elif r.ingresos %}margen-bajo{% else %}margen-null{% endif %}">
+            {% if r.ingresos %}{{ (r.beneficio / r.ingresos * 100) | nf(1) }} %{% else %}—{% endif %}
+          </td>
+          <td class="num">{{ ((r.ingresos / resumen.ingresos * 100) if resumen.ingresos else 0) | nf(1) }} %</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7"><div class="empty"><span class="empty__icon">📊</span>No hay ventas en este periodo para mostrar.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const PALETA = ['#5DD3D3', '#FF94B8', '#FFD166', '#C5B9E5', '#1E3A5F', '#3ec98c', '#FFA726', '#EF5B5B', '#c5cae9', '#9be7dd'];
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!window.Chart) {
+      document.querySelectorAll('.chart-box').forEach(b => {
+        b.innerHTML = '<p class="empty">Chart.js no pudo cargarse</p>';
+      });
+      return;
+    }
+
+    const porDia = {{ por_dia | tojson }};
+    const top = {{ top | tojson }};
+    const porProducto = {{ por_producto | tojson }};
+
+    // 1. Ventas por día (barras: ingresos + beneficio)
+    if (porDia.length) {
+      new Chart(document.getElementById('chartDias'), {
+        type: 'bar',
+        data: {
+          labels: porDia.map(d => d.dia.slice(5)),
+          datasets: [
+            { label: 'Ingresos', data: porDia.map(d => d.ingresos), backgroundColor: '#5DD3D3', borderRadius: 4 },
+            { label: 'Beneficio', data: porDia.map(d => d.beneficio), backgroundColor: '#FF94B8', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    } else {
+      document.getElementById('chartDias').parentElement.innerHTML = '<p class="empty">Sin ventas en el periodo</p>';
+    }
+
+    // 2. Top productos (barras horizontales por ingresos)
+    if (top.length) {
+      new Chart(document.getElementById('chartTop'), {
+        type: 'bar',
+        data: {
+          labels: top.map(p => p.nombre),
+          datasets: [{
+            label: 'Ingresos',
+            data: top.map(p => p.ingresos),
+            backgroundColor: top.map((_, i) => PALETA[i % PALETA.length]),
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          indexAxis: 'y',
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true } }
+        }
+      });
+    } else {
+      document.getElementById('chartTop').parentElement.innerHTML = '<p class="empty">Sin ventas en el periodo</p>';
+    }
+
+    // 3. Distribución por producto (dona)
+    if (porProducto.length && porProducto.length > 1) {
+      new Chart(document.getElementById('chartDonut'), {
+        type: 'pie',
+        data: {
+          labels: porProducto.map(p => p.nombre),
+          datasets: [{
+            data: porProducto.map(p => p.ingresos),
+            backgroundColor: porProducto.map((_, i) => PALETA[i % PALETA.length])
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+    } else if (porProducto.length === 1) {
+      document.getElementById('chartDonut').parentElement.innerHTML =
+        '<p class="empty">Todo el ingreso viene de «' + porProducto[0].nombre + '»</p>';
+    } else {
+      document.getElementById('chartDonut').parentElement.innerHTML = '<p class="empty">Sin ventas en el periodo</p>';
+    }
+  });
+</script>
+{% endblock %}

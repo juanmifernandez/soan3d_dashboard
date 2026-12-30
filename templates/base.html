@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SOAN 3D{% endblock %}</title>
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#1E3A5F">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icons/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icons/icon-180.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SOAN 3D">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600&family=Montserrat:wght@400;500;600;700&family=Montserrat+Alternates:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=19">
+  <script>
+    // Aplicar el tema antes de pintar para evitar "flash" del claro.
+    (function () {
+      try {
+        var t = localStorage.getItem('soan3d_theme') || 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="SOAN 3D" class="sidebar__logo">
+        <span class="sidebar__brand-name">SOAN 3D</span>
+      </div>
+      <button type="button" class="theme-toggle theme-toggle--mob" id="themeToggleMob" title="Cambiar tema (claro / oscuro)" aria-label="Cambiar tema">
+        <span class="theme-toggle__icon" id="themeIconMob">🌙</span>
+      </button>
+      <button type="button" class="menu-toggle" id="menuToggle" aria-label="Menú" aria-expanded="false">
+        <span class="menu-toggle__b"></span><span class="menu-toggle__b"></span><span class="menu-toggle__b"></span>
+      </button>
+      <nav class="nav" id="navPrincipal">
+        <a href="{{ url_for('index') }}" class="nav__link {% if request.endpoint == 'index' %}active{% endif %}">
+          <span class="nav__icon">◧</span> Dashboard
+        </a>
+        <a href="{{ url_for('catalogo') }}" class="nav__link {% if request.endpoint in ('catalogo','producto_nuevo','producto_editar') %}active{% endif %}">
+          <span class="nav__icon">▦</span> Catálogo
+        </a>
+        <a href="{{ url_for('ventas_registrar') }}" class="nav__link {% if request.endpoint == 'ventas_registrar' %}active{% endif %}">
+          <span class="nav__icon">🛒</span> TPV
+        </a>
+        <a href="{{ url_for('ventas_informe') }}" class="nav__link {% if request.endpoint == 'ventas_informe' %}active{% endif %}">
+          <span class="nav__icon">📊</span> Informes
+        </a>
+        <a href="{{ url_for('ventas_historial') }}" class="nav__link {% if request.endpoint == 'ventas_historial' %}active{% endif %}">
+          <span class="nav__icon">📋</span> Historial
+        </a>
+        <a href="{{ url_for('calculadora') }}" class="nav__link {% if request.endpoint == 'calculadora' %}active{% endif %}">
+          <span class="nav__icon">🧮</span> Calculadora
+        </a>
+        <a href="{{ url_for('configuracion') }}" class="nav__link {% if request.endpoint and request.endpoint.startswith('configuracion') %}active{% endif %}">
+          <span class="nav__icon">⚙</span> Configuración
+        </a>
+      </nav>
+      <div class="sidebar__foot">
+        <div class="theme-toggle-row">
+          <span class="sidebar__pill">Impresión 3D</span>
+          <button type="button" class="theme-toggle" id="themeToggle" title="Cambiar tema (claro / oscuro)" aria-label="Cambiar tema">
+            <span class="theme-toggle__icon" id="themeIcon">🌙</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-wrap">
+            {% for category, message in messages %}
+              <div class="flash flash--{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/chart.min.js') }}?v=2"></script>
+  <script>
+    // Menú hamburguesa (móvil): toggle del panel de navegación
+    const menuBtn = document.getElementById('menuToggle');
+    const navMenu = document.getElementById('navPrincipal');
+    if (menuBtn && navMenu) {
+      function cerrarMenu() {
+        navMenu.classList.remove('nav--open');
+        menuBtn.classList.remove('is-open');
+        menuBtn.setAttribute('aria-expanded', 'false');
+      }
+      menuBtn.addEventListener('click', () => {
+        const abierto = navMenu.classList.toggle('nav--open');
+        menuBtn.classList.toggle('is-open', abierto);
+        menuBtn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (navMenu.classList.contains('nav--open') &&
+            !navMenu.contains(e.target) && e.target !== menuBtn) {
+          cerrarMenu();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') cerrarMenu();
+      });
+    }
+
+    // Modo oscuro / claro
+    const themeToggle = document.getElementById('themeToggle');
+    const themeToggleMob = document.getElementById('themeToggleMob');
+    const themeIcons = [document.getElementById('themeIcon'), document.getElementById('themeIconMob')];
+    function aplicarTema(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      try { localStorage.setItem('soan3d_theme', t); } catch (e) {}
+      themeIcons.forEach(icon => { if (icon) icon.textContent = t === 'dark' ? '☀️' : '🌙'; });
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', t === 'dark' ? '#0f1620' : '#1E3A5F');
+    }
+    function toggleTema() {
+      const actual = (document.documentElement.getAttribute('data-theme') || 'light');
+      aplicarTema(actual === 'dark' ? 'light' : 'dark');
+    }
+    [themeToggle, themeToggleMob].forEach(btn => {
+      if (btn) btn.addEventListener('click', toggleTema);
+    });
+    // Inicializar iconos según el tema guardado
+    aplicarTema(document.documentElement.getAttribute('data-theme') || 'light');
+
+    // PWA: registro del service worker (solo en contexto seguro: HTTPS o localhost)
+    if ('serviceWorker' in navigator &&
+        (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,25 @@
+version: "3.8"
+
+services:
+  soan3d:
+    build: .
+    image: soan3d/dashboard:latest
+    container_name: soan3d_dashboard
+    restart: unless-stopped
+    ports:
+      # host:contenedor — NPM apuntará a <IP-servidor>:5000
+      - "5000:5000"
+    volumes:
+      # Base de datos SQLite persistente (sobrevive a recrear el contenedor)
+      - ./data:/app/data
+      # Imágenes de producto subidas desde la interfaz
+      - ./static/img/productos:/app/static/img/productos
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TZ=Europe/Madrid
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s

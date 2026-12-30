@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+{% block title %}TPV · Registrar venta · SOAN 3D{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title">
+    <h1>🛒 Punto de venta</h1>
+    <p>Registro rápido de ventas · {{ productos | length }} productos disponibles</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:18px;">
+  <div class="ventas-filtros">
+    <div class="ventas-filtros__fecha">
+      <div class="tpv-fecha" title="Toca para cambiar la fecha">
+        <span class="tpv-fecha__icon">📅</span>
+        <span class="tpv-fecha__texto" id="fechaVentaTexto"></span>
+        <input type="date" id="fechaVenta" value="{{ hoy }}">
+      </div>
+    </div>
+    <div class="ventas-filtros__buscar">
+      <input type="text" id="buscarVenta" placeholder="🔍 Buscar producto…" autocomplete="off">
+    </div>
+  </div>
+</div>
+
+<div id="resumenHoy" class="ventas-resumen">
+  💰 Total hoy: <strong>0,00 €</strong> · <span>0</span> ventas
+</div>
+
+<div class="ventas-layout">
+  <!-- LISTA DE PRODUCTOS -->
+  <div class="ventas-lista">
+    {% for p in productos %}
+    <div class="venta-card" data-pid="{{ p.id }}">
+      <div class="venta-card__header">
+        {% if p.imagen %}
+        <div class="venta-card__img">
+          <img src="{{ p.imagen }}" alt="" onerror="this.parentNode.style.display='none'">
+        </div>
+        {% endif %}
+        <div class="venta-card__info">
+          <div class="venta-card__nombre">{{ p.nombre }}</div>
+          <div class="venta-card__meta">
+            {{ p.filamento_nombre or 'Sin filamento' }}
+            {% if p.cantidad_lote > 1 %} · lote de {{ p.cantidad_lote }}{% endif %}
+          </div>
+          <div class="venta-card__pvp">
+            PVP: <strong>{{ p.pvp_final | eur }}</strong>
+            <span class="text-muted">· coste {{ p.coste_total | eur }}/pza</span>
+          </div>
+        </div>
+      </div>
+      <div class="venta-card__actions">
+        <div class="qty-control">
+          <button type="button" class="qty-btn" data-act="dec" aria-label="Restar una unidad">−</button>
+          <input type="number" class="qty-value" value="1" min="1" step="1">
+          <button type="button" class="qty-btn" data-act="inc" aria-label="Sumar una unidad">+</button>
+        </div>
+        <div class="precio-group">
+          <span class="precio-label">Precio/ud (€)</span>
+          <input type="number" class="precio-input" value="{{ p.pvp_final }}" step="0.01" min="0">
+          <input type="hidden" class="precio-sugerido" value="{{ p.pvp_final }}">
+        </div>
+      </div>
+      <div class="venta-card__botones">
+        <button type="button" class="btn--vender">💰 Vender ahora</button>
+        <button type="button" class="btn--carrito" title="Añadir al carrito" aria-label="Añadir al carrito">🛒</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- CARRITO: sidebar fija en escritorio -->
+  <aside class="carrito-sidebar" id="carritoSidebar">
+    <div class="carrito-sidebar__head">Carrito de la venta</div>
+    <div class="carrito-items" id="carritoItemsDesktop"></div>
+    <div class="carrito-total">Total: <strong id="carritoDesktopTotal">0,00 €</strong></div>
+    <button type="button" class="btn--cobrar" onclick="cobrarCarrito()">💰 Cobrar ahora</button>
+    <div class="carrito-sidebar__extra">
+      <button type="button" class="btn--ghost btn--sm" style="width:100%;" onclick="vaciarCarrito()">🗑 Vaciar carrito</button>
+    </div>
+    <p class="carrito-hint">Los artículos se registran juntos al cobrar.</p>
+  </aside>
+</div>
+
+<!-- CARRITO: overlay + drawer en móvil -->
+<div class="carrito-overlay" id="carritoOverlay"></div>
+<div class="carrito-drawer" id="carritoDrawer">
+  <div class="carrito-drawer__head">
+    <span>🛒 Carrito</span>
+    <span class="carrito-drawer__count" id="carritoDrawerCount">0</span>
+  </div>
+  <div class="carrito-items" id="carritoItemsMovil"></div>
+  <div class="carrito-total">Total: <strong id="carritoDrawerTotal">0,00 €</strong></div>
+  <button type="button" class="btn--cobrar" onclick="cobrarCarrito()">💰 Cobrar ahora</button>
+  <div class="carrito-drawer__extra">
+    <button type="button" class="btn--ghost btn--sm" onclick="vaciarCarrito()">🗑 Vaciar</button>
+    <button type="button" class="btn--ghost btn--sm" onclick="cerrarDrawer()">Seguir comprando</button>
+  </div>
+</div>
+<div class="carrito-mini" id="carritoMini">
+  <span class="carrito-mini__info">🛒 <span id="carritoMiniCount">0</span> · <strong id="carritoMiniTotal">0,00 €</strong></span>
+  <button type="button" class="btn--cobrar btn--sm" onclick="abrirDrawer()">💰 Cobrar</button>
+</div>
+<div class="carrito-badge" id="carritoBadge" title="Ver carrito">
+  🛒 <span id="carritoBadgeNum">0</span>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const fmt = n => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // Fecha del TPV: texto bonito + input "invisible" que abre el selector al tocarlo
+  const fFecha = document.getElementById('fechaVenta');
+  const fTexto = document.getElementById('fechaVentaTexto');
+  if (fFecha && fTexto) {
+    const actualizarTextoFecha = () => {
+      if (!fFecha.value) return;
+      const [yy, mm, dd] = fFecha.value.split('-').map(Number);
+      fTexto.textContent = new Date(yy, mm - 1, dd).toLocaleDateString('es-ES', {
+        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
+      });
+    };
+    fFecha.addEventListener('change', actualizarTextoFecha);
+    actualizarTextoFecha();
+  }
+
+  // Filtro por nombre
+  const buscar = document.getElementById('buscarVenta');
+  buscar.addEventListener('input', () => {
+    const q = buscar.value.trim().toLowerCase();
+    document.querySelectorAll('.venta-card').forEach(card => {
+      const nombre = card.querySelector('.venta-card__nombre').textContent.toLowerCase();
+      card.style.display = (!q || nombre.includes(q)) ? '' : 'none';
+    });
+  });
+
+  // Contadores + / −
+  document.querySelectorAll('.qty-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = btn.closest('.qty-control').querySelector('.qty-value');
+      let v = parseInt(input.value) || 1;
+      v += (btn.dataset.act === 'inc') ? 1 : -1;
+      input.value = Math.max(1, v);
+    });
+  });
+
+  /* ================== CARRITO ================== */
+  const CARRITO_KEY = 'soan3d_carrito_v1';
+  let carrito = [];
+
+  function cargarCarrito() {
+    try { carrito = JSON.parse(localStorage.getItem(CARRITO_KEY)) || []; }
+    catch (e) { carrito = []; }
+    renderizarCarrito();
+  }
+
+  function guardarCarrito() {
+    localStorage.setItem(CARRITO_KEY, JSON.stringify(carrito));
+  }
+
+  function datosDeCard(card) {
+    const pid = parseInt(card.dataset.pid);
+    const cantidad = parseInt(card.querySelector('.qty-value').value) || 1;
+    const precio = parseFloat(card.querySelector('.precio-input').value);
+    const nombre = card.querySelector('.venta-card__nombre').textContent.trim();
+    const imgEl = card.querySelector('.venta-card__img img');
+    return {
+      pid, cantidad, precio, nombre,
+      img: imgEl ? imgEl.getAttribute('src') : ''
+    };
+  }
+
+  function resetCard(card) {
+    card.querySelector('.qty-value').value = 1;
+    card.querySelector('.precio-input').value = card.querySelector('.precio-sugerido').value;
+  }
+
+  function addItem(item) {
+    const idx = carrito.findIndex(i => i.pid === item.pid && i.precio === item.precio);
+    if (idx >= 0) {
+      carrito[idx].cantidad += item.cantidad;
+    } else {
+      carrito.push(item);
+    }
+    guardarCarrito();
+    renderizarCarrito();
+  }
+
+  function quitarDelCarrito(idx) {
+    carrito.splice(idx, 1);
+    guardarCarrito();
+    renderizarCarrito();
+    if (!carrito.length) cerrarDrawer();
+  }
+
+  function vaciarCarrito() {
+    carrito = [];
+    guardarCarrito();
+    renderizarCarrito();
+    cerrarDrawer();
+  }
+
+  function totalCarrito() {
+    return carrito.reduce((s, i) => s + i.cantidad * i.precio, 0);
+  }
+
+  function itemHTML(item, idx) {
+    const img = item.img
+      ? `<img src="${item.img}" class="carrito-item__img" alt="" onerror="this.remove()">`
+      : '';
+    return `
+      <div class="carrito-item">
+        ${img}
+        <div class="carrito-item__info">
+          <div class="carrito-item__nombre">${item.nombre}</div>
+          <div class="carrito-item__meta">${item.cantidad} × ${fmt(item.precio)} €</div>
+        </div>
+        <div class="carrito-item__subtotal">${fmt(item.cantidad * item.precio)} €</div>
+        <button type="button" class="carrito-item__del" onclick="quitarDelCarrito(${idx})" aria-label="Quitar">✕</button>
+      </div>`;
+  }
+
+  function renderizarCarrito() {
+    const n = carrito.length;
+    const total = totalCarrito();
+
+    document.getElementById('carritoItemsDesktop').innerHTML =
+      n ? carrito.map((i, idx) => itemHTML(i, idx)).join('')
+        : '<p class="carrito-vacio">Carrito vacío. Añade productos con 🛒</p>';
+    document.getElementById('carritoDesktopTotal').textContent = fmt(total) + ' €';
+
+    document.getElementById('carritoItemsMovil').innerHTML =
+      n ? carrito.map((i, idx) => itemHTML(i, idx)).join('')
+        : '<p class="carrito-vacio">Carrito vacío. Añade productos con 🛒</p>';
+    document.getElementById('carritoDrawerTotal').textContent = fmt(total) + ' €';
+    document.getElementById('carritoDrawerCount').textContent = n;
+
+    const badge = document.getElementById('carritoBadge');
+    const mini = document.getElementById('carritoMini');
+    badge.classList.toggle('has-items', n > 0);
+    mini.classList.toggle('has-items', n > 0);
+    document.getElementById('carritoBadgeNum').textContent = n;
+    document.getElementById('carritoMiniCount').textContent = n;
+    document.getElementById('carritoMiniTotal').textContent = fmt(total) + ' €';
+  }
+
+  // Drawer móvil: abrir / cerrar
+  function abrirDrawer() {
+    document.getElementById('carritoDrawer').classList.add('open');
+    document.getElementById('carritoOverlay').classList.add('open');
+    document.getElementById('carritoMini').classList.add('mini-hidden');
+  }
+
+  function cerrarDrawer() {
+    document.getElementById('carritoDrawer').classList.remove('open');
+    document.getElementById('carritoOverlay').classList.remove('open');
+    document.getElementById('carritoMini').classList.remove('mini-hidden');
+  }
+
+  document.getElementById('carritoOverlay').addEventListener('click', () => {
+    if (document.getElementById('carritoOverlay').classList.contains('open')) cerrarDrawer();
+  });
+  document.getElementById('carritoBadge').addEventListener('click', abrirDrawer);
+
+  /* ================== ACCIONES ================== */
+
+  // Flujo 1: venta directa (un solo producto)
+  document.querySelectorAll('.btn--vender').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const card = btn.closest('.venta-card');
+      const d = datosDeCard(card);
+      if (!(d.precio > 0)) { mostrarToast('Indica un precio válido', 'error'); return; }
+
+      try {
+        const res = await fetch('/api/ventas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            producto_id: d.pid, cantidad: d.cantidad,
+            precio_venta_unitario: d.precio,
+            fecha_venta: document.getElementById('fechaVenta').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) { mostrarToast(data.error || 'Error al registrar', 'error'); return; }
+        mostrarToast('✓ Venta registrada · +' + fmt(d.precio * d.cantidad) + ' €');
+        resetCard(card);
+        actualizarResumen();
+      } catch (e) {
+        mostrarToast('Error de conexión', 'error');
+      }
+    });
+  });
+
+  // Flujo 2: añadir al carrito
+  document.querySelectorAll('.btn--carrito').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.venta-card');
+      const d = datosDeCard(card);
+      if (!(d.precio > 0)) { mostrarToast('Indica un precio válido', 'error'); return; }
+      addItem(d);
+      mostrarToast('🛒 Añadido al carrito', 'ok');
+      if (window.matchMedia('(max-width: 900px)').matches) abrirDrawer();
+    });
+  });
+
+  // Cobrar todo el carrito (batch)
+  async function cobrarCarrito() {
+    if (!carrito.length) { mostrarToast('El carrito está vacío', 'error'); return; }
+    const items = carrito.map(i => ({
+      producto_id: i.pid,
+      cantidad: i.cantidad,
+      precio_venta_unitario: i.precio
+    }));
+    const fecha = document.getElementById('fechaVenta').value;
+
+    try {
+      const res = await fetch('/api/ventas/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, fecha_venta: fecha })
+      });
+      const data = await res.json();
+      if (!res.ok) { mostrarToast(data.error || 'Error al registrar', 'error'); return; }
+      const total = totalCarrito();
+      mostrarToast('✓ Venta de ' + fmt(total) + ' € registrada · ' + data.total + ' artículos');
+      carrito = [];
+      guardarCarrito();
+      renderizarCarrito();
+      cerrarDrawer();
+      actualizarResumen();
+    } catch (e) {
+      mostrarToast('Error de conexión', 'error');
+    }
+  }
+
+  function mostrarToast(msg, tipo = 'success') {
+    const t = document.createElement('div');
+    t.className = 'toast toast--' + tipo;
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 2600);
+  }
+
+  async function actualizarResumen() {
+    try {
+      const res = await fetch('/api/ventas/hoy');
+      const d = await res.json();
+      document.querySelector('#resumenHoy strong').textContent = fmt(d.ingresos) + ' €';
+      document.querySelector('#resumenHoy span').textContent = d.numero_ventas;
+    } catch (e) { /* sin red todavía */ }
+  }
+cargarCarrito();
+  actualizarResumen();
+</script>
+{% endblock %}

@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Configuración · SOAN 3D{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title">
+    <h1>Configuración</h1>
+    <p>Parámetros de cálculo y catálogo de filamentos con histórico de precios</p>
+  </div>
+</div>
+
+<!-- ================= PARÁMETROS GENERALES ================= -->
+<section class="section">
+  <div class="section__head">
+    <div>
+      <h2>Parámetros generales</h2>
+      <p>Cambian el cálculo de todos los productos del catálogo</p>
+    </div>
+  </div>
+
+  <form method="post" action="{{ url_for('configuracion_parametros') }}">
+    <div class="grid grid--3">
+      {% for row in parametros %}
+        {% if row.editable %}
+        <div class="param-card">
+          <div class="param-card__info">
+            <b>{{ labels.get(row.clave, row.clave) }}</b>
+            <span>{{ row.descripcion }}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input type="number" step="any" name="{{ row.clave }}"
+                   value="{{ (row.valor * 100) if row.clave in param_pct else row.valor }}">
+            <span class="unit">{{ row.unidad }}</span>
+          </div>
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div style="margin-top:18px;">
+      <button type="submit" class="btn btn--primary">💾 Guardar parámetros</button>
+    </div>
+  </form>
+
+  <div class="card" style="margin-top:18px;">
+    <div class="card__title">Coste eléctrico por hora (calculado)</div>
+    <p style="color:var(--text-muted);font-size:14px;">
+      {{ params.consumo_kw | nf(2) }} kW × {{ params.precio_kwh | nf(2) }} €/kWh =
+      <strong style="color:var(--dark);">{{ params.coste_electrico_hora | nf(3) }} €/h</strong>
+<!-- ================= FILAMENTOS ================= -->
+<section class="section">
+  <div class="section__head">
+    <div>
+      <h2>Catálogo de filamentos</h2>
+      <p>Cada cambio de precio se guarda en el histórico sin perder los anteriores</p>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:18px;">
+    <div class="card__title">Añadir filamento</div>
+    <form method="post" action="{{ url_for('configuracion_filamento_nuevo') }}" class="form-grid">
+      <div class="form-group">
+        <label for="nombre">Nombre</label>
+        <input type="text" id="nombre" name="nombre" placeholder="Ej. PLA Silk / Bicolor">
+      </div>
+      <div class="form-group">
+        <label for="precio_bobina">Precio bobina (€)</label>
+        <input type="number" id="precio_bobina" name="precio_bobina" step="0.01" min="0" placeholder="25.00">
+      </div>
+      <div class="form-group">
+        <label for="peso_bobina">Peso bobina (g)</label>
+        <input type="number" id="peso_bobina" name="peso_bobina" step="1" min="1" value="1000">
+      </div>
+      <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:center;">
+        <button type="submit" class="btn btn--secondary">+ Añadir filamento</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Filamento</th>
+          <th class="text-right">Precio actual</th>
+          <th class="text-right">Peso bobina</th>
+          <th class="text-right">Coste / g</th>
+          <th>Estado</th>
+          <th class="text-right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in filamentos %}
+        <tr>
+          <td class="prod-name">{{ f.nombre }}</td>
+          <td class="num"><strong>{{ (f.precio_bobina or 0) | eur }}</strong></td>
+          <td class="num">{{ (f.peso_bobina or 0) | nf(0) }} g</td>
+          <td class="num">{{ (f.coste_por_gramo or 0) | nf(4) }} €/g</td>
+          <td>
+            {% if f.activo %}<span class="tag tag--pl">activo</span>
+            {% else %}<span class="tag tag--gris">inactivo</span>{% endif %}
+          </td>
+          <td>
+            <details class="fil-details" style="text-align:left;">
+              <summary class="btn btn--ghost btn--sm">⚙ Gestión</summary>
+              <div style="padding-top:12px; display:flex; flex-direction:column; gap:10px;">
+
+                <form method="post" action="{{ url_for('configuracion_filamento_precio', fid=f.id) }}"
+                      class="fil-form">
+                  <input type="number" step="0.01" min="0" name="precio_bobina"
+                         placeholder="Nuevo precio (€)" style="width:110px; padding:6px 8px; border:1.5px solid var(--border); border-radius:8px;">
+                  <input type="number" step="1" name="peso_bobina" value="1000"
+                         style="width:70px; padding:6px 8px; border:1.5px solid var(--border); border-radius:8px;">
+                  <button type="submit" class="btn btn--primary btn--sm">Registrar precio</button>
+                </form>
+
+                <form method="post" action="{{ url_for('configuracion_filamento_renombrar', fid=f.id) }}"
+                      class="fil-form">
+                  <input type="text" name="nombre" value="{{ f.nombre }}"
+                         style="padding:6px 8px; border:1.5px solid var(--border); border-radius:8px;">
+                  <button type="submit" class="btn btn--ghost btn--sm">Renombrar</button>
+                </form>
+
+                <div class="actions" style="justify-content:flex-start;">
+                  <form method="post" action="{{ url_for('configuracion_filamento_toggle', fid=f.id) }}">
+                    <button type="submit" class="btn btn--ghost btn--sm">Activar / Desactivar</button>
+                  </form>
+                  <form method="post" action="{{ url_for('configuracion_filamento_eliminar', fid=f.id) }}"
+                        onsubmit="return confirm('¿Eliminar {{ f.nombre }}? Se quitará de los productos.')">
+                    <button type="submit" class="btn btn--danger btn--sm">Eliminar</button>
+                  </form>
+                </div>
+
+                {% if f.precio_id %}
+                <p style="font-size:12px;color:var(--text-muted);">Última actualización: {{ f.fecha_inicio }}</p>
+                {% endif %}
+
+                {% if f.historial and f.historial | length > 1 %}
+                <div style="border-top:1px solid var(--border);padding-top:8px;">
+                  <p style="font-size:12px;font-weight:600;color:var(--dark);margin-bottom:6px;">Histórico de precios</p>
+                  <ul style="font-size:12px;color:var(--text-muted);list-style:none;">
+                    {% for h in f.historial %}
+                    <li style="display:flex;gap:12px;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--border);">
+                      <span>{{ h.fecha_inicio }}</span>
+                      <span><strong style="color:var(--dark);">{{ h.precio_bobina | eur }}</strong> · {{ (h.precio_bobina / h.peso_bobina) | nf(4) }} €/g</span>
+                    </li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+              </div>
+            </details>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6"><div class="empty"><span class="empty__icon">🧵</span>Sin filamentos todavía</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .fil-details summary { cursor: pointer; list-style: none; }
+  .fil-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+</style>
+{% endblock %}
+    </p>
+  </div>
+</section>

@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · SOAN 3D{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title">
+    <h1>Panel de control</h1>
+    <p>Resumen del catálogo de impresión 3D · cálculos en tiempo real</p>
+  </div>
+  <div class="actions">
+    <a href="{{ url_for('catalogo') }}" class="btn btn--ghost">Ver catálogo</a>
+    <a href="{{ url_for('producto_nuevo') }}" class="btn btn--primary">+ Nuevo producto</a>
+  </div>
+</div>
+
+<div class="grid grid--kpi">
+  <div class="card kpi">
+    <div class="kpi__label">Productos activos</div>
+    <div class="kpi__value">{{ kpis.productos }}</div>
+    <div class="kpi__sub">en catálogo</div>
+  </div>
+  <div class="card kpi kpi--rosa">
+    <div class="kpi__label">Coste medio</div>
+    <div class="kpi__value">{{ kpis.coste_medio | eur }}</div>
+    <div class="kpi__sub">por unidad</div>
+  </div>
+  <div class="card kpi kpi--amarillo">
+    <div class="kpi__label">PVP medio</div>
+    <div class="kpi__value">{{ kpis.pvp_medio | eur }}</div>
+    <div class="kpi__sub">precio final editable</div>
+  </div>
+  <div class="card kpi kpi--lavanda">
+    <div class="kpi__label">Beneficio medio</div>
+    <div class="kpi__value">{{ kpis.beneficio_medio | eur }}</div>
+    <div class="kpi__sub">por unidad</div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi__label">Margen medio</div>
+    <div class="kpi__value">{{ kpis.margen_medio | pct }}</div>
+    <div class="kpi__sub">sobre PVP</div>
+  </div>
+  <div class="card kpi kpi--rosa">
+    <div class="kpi__label">Beneficio por hora</div>
+    <div class="kpi__value">{{ kpis.beneficio_hora_medio | nf }} €/h</div>
+    <div class="kpi__sub">medio de impresión</div>
+  </div>
+</div>
+
+<div class="grid grid--2 mt-4">
+  <div class="card">
+    <div class="card__title">Top rentabilidad por hora</div>
+    {% if top_hora %}
+    <table class="table-compact">
+      <thead>
+        <tr><th>Producto</th><th class="text-right">Beneficio</th><th class="text-right">€/h</th></tr>
+      </thead>
+      <tbody>
+        {% for p in top_hora %}
+        <tr>
+          <td class="prod-name">{{ p.nombre }}</td>
+          <td class="num">{{ p.beneficio | eur }}</td>
+          <td class="num">{{ p.beneficio_hora | nf }} €/h</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty"><span class="empty__icon">📦</span>Sin productos activos</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card__title">Top margen (%)</div>
+    {% if top_margen %}
+    <table class="table-compact">
+      <thead>
+        <tr><th>Producto</th><th class="text-right">Margen</th><th class="text-right">PVP</th></tr>
+      </thead>
+      <tbody>
+        {% for p in top_margen %}
+        <tr>
+          <td class="prod-name">{{ p.nombre }}</td>
+          <td class="num"><span class="margen-ok">{{ p.margen | pct }}</span></td>
+          <td class="num">{{ p.pvp_final | eur }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty"><span class="empty__icon">📦</span>Sin datos</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid--2 mt-4">
+  <div class="card">
+    <div class="card__title">Productos por filamento</div>
+    <div class="chart-box"><canvas id="chartFilamentos"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card__title">Desglose del coste medio (€/unidad)</div>
+    <div class="chart-box"><canvas id="chartCoste"></canvas></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    // Datos de coste en valores numéricos crudos (con punto decimal) para Chart.js
+    const costeComp = {{ {'material': coste_comp.material, 'electricidad': coste_comp.electricidad, 'fallos': coste_comp.fallos, 'desgaste': coste_comp.desgaste, 'herrajes': coste_comp.herrajes} | tojson }};
+    const filLabels = {{ por_filamento.keys() | list | tojson }};
+    const filValues = {{ por_filamento.values() | list | tojson }};
+    const PALETTE = ['#5DD3D3', '#FF94B8', '#FFD166', '#C5B9E5', '#8FBFE0', '#9AD1A5', '#E3B6D2'];
+
+    const mostrarError = (el, msg) => {
+      const box = el.closest('.chart-box');
+      if (box) box.innerHTML = '<div class="empty"><span class="empty__icon">📊</span>' + msg + '</div>';
+    };
+
+    if (typeof Chart === 'undefined') {
+      console.error('Chart.js no se cargó');
+      mostrarError(document.getElementById('chartFilamentos'), 'Chart.js no pudo cargarse');
+      return;
+    }
+
+    const canvasFil = document.getElementById('chartFilamentos');
+    const canvasCoste = document.getElementById('chartCoste');
+    if (!canvasFil || !canvasCoste) {
+      console.error('No se encontraron los canvas');
+      return;
+    }
+    if (filValues.length === 0) {
+      mostrarError(canvasFil, 'No hay productos con filamento');
+    }
+
+    new Chart(document.getElementById('chartFilamentos'), {
+      type: 'doughnut',
+      data: {
+        labels: filLabels,
+        datasets: [{ data: filValues, backgroundColor: PALETTE, borderWidth: 0, hoverOffset: 6 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '62%',
+        plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14, font: { size: 12 } } } }
+      }
+    });
+
+    new Chart(document.getElementById('chartCoste'), {
+      type: 'bar',
+      data: {
+        labels: ['Material', 'Electricidad', 'Fallos', 'Desgaste', 'Herrajes'],
+        datasets: [{
+          label: '€/unidad',
+          data: [costeComp.material, costeComp.electricidad, costeComp.fallos, costeComp.desgaste, costeComp.herrajes],
+          backgroundColor: ['#5DD3D3', '#FFD166', '#FF94B8', '#C5B9E5', '#9AD1A5'],
+          borderRadius: 8,
+          maxBarThickness: 46
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, grid: { color: '#f0efe8' } }, x: { grid: { display: false } } }
+      }
+    });
+  });
+</script>
+{% endblock %}

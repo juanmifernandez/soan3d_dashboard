@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}{{ p.nombre }} · SOAN 3D{% endblock %}
+{% block content %}
+<div class="ficha-hero">
+  <div class="ficha-img">
+    {% if p.imagen %}
+    <img src="{{ p.imagen }}" alt="{{ p.nombre }}" onerror="this.style.display='none'">
+    {% else %}
+    <span class="ficha-img__empty">📦</span>
+    {% endif %}
+  </div>
+  <div class="ficha-hero__info">
+    <h1>{{ p.nombre }}</h1>
+    <p class="ficha-hero__tags">
+      {% if p.filamento_nombre %}
+        <span class="tag tag--pl">{{ p.filamento_nombre }}</span>
+      {% else %}<span class="tag tag--gris">Sin filamento</span>{% endif %}
+      {% if not p.activo %}<span class="tag tag--gris">inactivo</span>{% endif %}
+      {% if p.cantidad_lote > 1 %}<span class="tag tag--rosa">{{ p.cantidad_lote }} piezas / lote</span>{% endif %}
+    </p>
+    <div class="actions">
+      <a href="{{ p.link or '#' }}" target="_blank" rel="noopener" class="btn btn--ghost">↗ Modelo</a>
+      <a href="{{ url_for('producto_editar', pid=p.id) }}" class="btn btn--primary">✎ Editar</a>
+      <a href="{{ url_for('catalogo') }}" class="btn btn--ghost">← Catálogo</a>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid--kpi" style="margin-bottom:22px;">
+  <div class="card kpi">
+    <div class="kpi__label">Coste / pieza</div>
+    <div class="kpi__value">{{ p.coste_total | eur }}</div>
+    <div class="kpi__sub">{% if p.cantidad_lote > 1 %}de {{ p.coste_total_lote | eur }} el lote{% else %}por unidad{% endif %}</div>
+  </div>
+
+  <div class="card kpi kpi--rosa">
+    <div class="kpi__label">PVP / pieza</div>
+    <div class="kpi__value">{{ p.pvp_final | eur }}</div>
+    <div class="kpi__sub">
+      {% if p.pvp_manual != None and p.pvp_manual != '' %}
+        <strong>fijado a mano</strong>{% if p.precio_sugerido and (p.pvp_manual / p.precio_sugerido - 1) | abs >= 0.0005 %} · +{{ ((p.pvp_manual / p.precio_sugerido - 1) * 100) | nf(0) }}% vs sugerido{% endif %}
+      {% else %}usa el precio sugerido{% endif %}
+    </div>
+  </div>
+
+  <div class="card kpi kpi--lavanda">
+    <div class="kpi__label">PVP sugerido</div>
+    <div class="kpi__value">{{ p.precio_sugerido | eur }}</div>
+    <div class="kpi__sub">sugerencia de precio</div>
+  </div>
+
+  <div class="card kpi kpi--amarillo">
+    <div class="kpi__label">Beneficio / pieza</div>
+    <div class="kpi__value">{{ p.beneficio | eur }}</div>
+    <div class="kpi__sub">{% if p.cantidad_lote > 1 %}{{ p.beneficio_lote | eur }} el lote{% endif %}</div>
+  </div>
+
+  <div class="card kpi">
+    <div class="kpi__label">Margen</div>
+    <div class="kpi__value">{{ p.margen | pct }}</div>
+    <div class="kpi__sub">por pieza vendida</div>
+  </div>
+
+  <div class="card kpi">
+    <div class="kpi__label">€ / hora</div>
+    <div class="kpi__value">{{ p.beneficio_hora | nf(2) }} €/h</div>
+    <div class="kpi__sub">beneficio del lote por hora</div>
+  </div>
+</div>
+<details class="collapse">
+  <summary class="collapse__head">Desglose de costes</summary>
+  <div class="card">
+    <div class="preview__grid">
+      <div class="preview__row"><span>Coste material</span><span class="preview__value">{{ p.coste_material | eur }} <small class="text-muted">/pza</small></span></div>
+      <div class="preview__row"><span>Coste electricidad</span><span class="preview__value">{{ p.coste_electricidad | eur }} <small class="text-muted">/pza</small></span></div>
+      <div class="preview__row"><span>Fallos / merma</span><span class="preview__value">{{ p.coste_fallos | eur }} <small class="text-muted">/pza</small></span></div>
+      <div class="preview__row"><span>Desgaste máquina</span><span class="preview__value">{{ p.coste_desgaste | eur }} <small class="text-muted">/pza</small></span></div>
+      <div class="preview__row"><span>Herrajes / extras</span><span class="preview__value">{{ p.herrajes_extras | eur }} <small class="text-muted">lote</small></span></div>
+      <div class="preview__row total"><span>Coste total pieza</span><span class="preview__value">{{ p.coste_total | eur }}</span></div>
+      {% if p.cantidad_lote > 1 %}
+      <div class="preview__row"><span>Coste total lote (×{{ p.cantidad_lote }})</span><span class="preview__value">{{ p.coste_total_lote | eur }}</span></div>
+      <div class="preview__row"><span>PVP lote completo</span><span class="preview__value">{{ p.pvp_final_lote | eur }}</span></div>
+      {% endif %}
+    </div>
+  </div>
+</details>
+
+<details class="collapse">
+  <summary class="collapse__head">Datos de impresión</summary>
+  <div class="card">
+    <div class="preview__grid">
+      <div class="preview__row"><span>Peso total (lote)</span><span class="preview__value">{{ p.peso_gramos | nf(1) }} g</span></div>
+      <div class="preview__row"><span>Tiempo total (lote)</span><span class="preview__value">{{ p.tiempo_minutos | hhmm }}</span></div>
+      {% if p.cantidad_lote > 1 %}
+      <div class="preview__row"><span>Peso por pieza</span><span class="preview__value">{{ (p.peso_gramos / p.cantidad_lote) | nf(2) }} g</span></div>
+      <div class="preview__row"><span>Tiempo por pieza</span><span class="preview__value">{{ (p.tiempo_minutos / p.cantidad_lote) | hhmm }}</span></div>
+      {% endif %}
+      <div class="preview__row"><span>Coste de filamento</span><span class="preview__value">{{ (p.coste_por_gramo or 0) | nf(4) }} €/g</span></div>
+      <div class="preview__row"><span>Comp. tiempo</span><span class="preview__value">{{ params.compensacion_tiempo | nf(2) }} €/h</span></div>
+    </div>
+  </div>
+</details>
+
+<div class="form-actions" style="margin-top:26px;">
+  <a href="{{ url_for('producto_editar', pid=p.id) }}" class="btn btn--primary">✎ Editar ficha</a>
+  <form method="post" action="{{ url_for('producto_duplicar', pid=p.id) }}" style="display:inline;">
+    <button type="submit" class="btn btn--ghost">⧉ Duplicar</button>
+  </form>
+  <form method="post" action="{{ url_for('producto_toggle', pid=p.id) }}" style="display:inline;">
+    <button type="submit" class="btn btn--ghost">{% if p.activo %}Desactivar{% else %}Activar{% endif %}</button>
+  </form>
+  <button type="button" class="btn btn--danger" data-modal-open="modalEliminar">Eliminar</button>
+</div>
+
+<!-- Modal de confirmación de eliminación -->
+<div class="modal-overlay" id="modalEliminar" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitulo">
+    <button type="button" class="modal__close" data-modal-close="modalEliminar" aria-label="Cerrar">✕</button>
+    <h3 id="modalTitulo" class="modal__title">Eliminar producto</h3>
+    <p class="modal__text">
+      ¿Seguro que quieres eliminar <strong>{{ p.nombre }}</strong>?
+      Esta acción no se puede deshacer.
+    </p>
+    <div class="modal__actions">
+      <button type="button" class="btn btn--ghost" data-modal-close="modalEliminar">Cancelar</button>
+      <form method="post" action="{{ url_for('producto_eliminar', pid=p.id) }}" style="display:inline;">
+        <button type="submit" class="btn btn--danger">Sí, eliminar</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('[data-modal-open]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = document.getElementById(btn.dataset.modalOpen);
+      if (m) m.hidden = false;
+    });
+  });
+  document.querySelectorAll('[data-modal-close]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = document.getElementById(btn.dataset.modalClose);
+      if (m) m.hidden = true;
+    });
+  });
+  document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) overlay.hidden = true;
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-overlay').forEach(o => o.hidden = true);
+    }
+  });
+</script>
+{% endblock %}
